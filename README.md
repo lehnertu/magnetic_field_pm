@@ -1,9 +1,12 @@
-# magnetic_field_FEM
+# magnetic_field_PM
 
-FEM method for the computation of magnetic fields of arbitrary magnet geometries.
+Panel method for the computation of magnetic fields of arbitrary magnet geometries.
 
 ## Current capabilities
 
+- Fast method for fields induced by current distribution based on
+  analytic solutions of the surface integrals
+  
 - Load STL geometry into VTK (`SurfaceModel`)
 - Triangulate + clean surface mesh
 - Run sanity checks for FEM/Gmsh readiness
