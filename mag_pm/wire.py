@@ -1,5 +1,8 @@
 import numpy as np
 import scipy.constants as sc
+import vtk
+
+from visualization import RenderItem, RenderStyle
 
 class Wire:
     """
@@ -51,3 +54,71 @@ class Wire:
         scale -= (b / (rho**2 * np.sqrt(rho**2 + b**2)))
         
         return sc.mu_0 * self.I * prefactor * scale / (4 * np.pi)
+
+
+class WireLoop:
+    """
+    Closed loop of straight current-carrying wire segments.
+    """
+
+    def __init__(self, points: list[np.ndarray], I: float = 1.0):
+        """
+        Build wires between consecutive points and from last to first.
+        Current I [A] is positive along the point ordering.
+        """
+        if not isinstance(points, list):
+            raise TypeError("points must be a list of 3D points")
+        if len(points) < 3:
+            raise ValueError("points must contain at least three 3D points")
+
+        self.points = []
+        for i, point in enumerate(points):
+            p = np.asarray(point, dtype=float)
+            if p.shape != (3,) or not np.all(np.isfinite(p)):
+                raise ValueError(f"points[{i}] must contain three finite coordinates")
+            self.points.append(np.array(p, copy=True))
+
+        self.I = float(I)
+        if not np.isfinite(self.I):
+            raise ValueError("I must be finite")
+
+        self.wires = []
+        for i in range(len(self.points)):
+            p1 = self.points[i]
+            p2 = self.points[(i + 1) % len(self.points)]
+            self.wires.append(Wire(p1, p2, self.I))
+
+    def B_field(self, point: np.ndarray) -> np.ndarray:
+        """
+        Compute the magnetic flux density B [T] at point [m] from all loop segments.
+        """
+        field = np.zeros(3, dtype=float)
+        for wire in self.wires:
+            field += wire.B_field(point)
+        return field
+
+    def visualize(self, style: RenderStyle | None = None) -> RenderItem:
+        """
+        Return a RenderItem for the wire-loop centerline as a closed polyline.
+        """
+        if style is None:
+            style = RenderStyle(color=(1.0, 0.6, 0.1), line_width=3.0, representation="wireframe")
+
+        points = vtk.vtkPoints()
+        for p in self.points:
+            points.InsertNextPoint(float(p[0]), float(p[1]), float(p[2]))
+
+        polyline = vtk.vtkPolyLine()
+        polyline.GetPointIds().SetNumberOfIds(len(self.points) + 1)
+        for i in range(len(self.points)):
+            polyline.GetPointIds().SetId(i, i)
+        polyline.GetPointIds().SetId(len(self.points), 0)
+
+        lines = vtk.vtkCellArray()
+        lines.InsertNextCell(polyline)
+
+        polydata = vtk.vtkPolyData()
+        polydata.SetPoints(points)
+        polydata.SetLines(lines)
+
+        return RenderItem(dataset=polydata, style=style, name="WireLoop")

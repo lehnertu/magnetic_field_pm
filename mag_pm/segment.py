@@ -1,7 +1,9 @@
 import numpy as np
 import scipy.constants as sc
+import vtk
 
 from panel import FlatPanel
+from visualization import RenderItem, RenderStyle
 
 class ConductorSegment:
     """
@@ -54,7 +56,9 @@ class ConductorSegment:
         self.J = I/self.cross_section * self.axis
 
     def B_field(self, r: np.ndarray) -> np.ndarray:
-        """Return the magnetic flux density [T] at point r."""
+        """
+        Return the magnetic flux density [T] at point r.
+        """
         field = 0.0
         for pan in self.panels:
             field += np.cross(self.J, pan.normal) * pan.one_over_R_integral(r)
@@ -64,3 +68,124 @@ class ConductorSegment:
         # the entrance face has a normal vector pointing inside the volume
         field -= np.cross(self.J, self.entrance.normal) * self.entrance.one_over_R_integral(r)
         return sc.mu_0 * field / (4 * np.pi)
+
+    def visualize(
+        self,
+        face_style: RenderStyle = RenderStyle(color=(1.0, 0.5, 0.0), opacity=0.5),
+        panel_line_style: RenderStyle | None = None,
+        normal_style: RenderStyle | None = None,
+        current_density_style: RenderStyle | None = None,
+    ) -> list[RenderItem]:
+        """
+        Return render items for the segment faces and optional line overlays.
+
+        Panel normals and current density are shown as geometry-scaled lines;
+        their lengths do not represent vector magnitudes.
+        """
+        render_items = []
+
+        face_points = vtk.vtkPoints()
+        face_polygons = vtk.vtkCellArray()
+        for panel in self.panels:
+            point_ids = vtk.vtkIdList()
+            for point in panel.points:
+                point_ids.InsertNextId(
+                    face_points.InsertNextPoint(
+                        float(point[0]), float(point[1]), float(point[2])
+                    )
+                )
+            face_polygons.InsertNextCell(point_ids)
+
+        faces = vtk.vtkPolyData()
+        faces.SetPoints(face_points)
+        faces.SetPolys(face_polygons)
+        render_items.append(RenderItem(faces, face_style, "ConductorSegment faces"))
+
+        if panel_line_style is not None:
+            line_points = vtk.vtkPoints()
+            lines = vtk.vtkCellArray()
+            for panel in self.panels:
+                for i in range(4):
+                    start = panel.points[i]
+                    end = panel.points[(i + 1) % 4]
+                    start_id = line_points.InsertNextPoint(
+                        float(start[0]), float(start[1]), float(start[2])
+                    )
+                    end_id = line_points.InsertNextPoint(
+                        float(end[0]), float(end[1]), float(end[2])
+                    )
+                    line = vtk.vtkLine()
+                    line.GetPointIds().SetId(0, start_id)
+                    line.GetPointIds().SetId(1, end_id)
+                    lines.InsertNextCell(line)
+
+            panel_lines = vtk.vtkPolyData()
+            panel_lines.SetPoints(line_points)
+            panel_lines.SetLines(lines)
+            render_items.append(
+                RenderItem(panel_lines, panel_line_style, "ConductorSegment panel lines")
+            )
+
+        if normal_style is not None:
+            normal_points = vtk.vtkPoints()
+            normal_lines = vtk.vtkCellArray()
+            normal_length = 0.15 * max(self.length, np.sqrt(self.cross_section))
+            for panel in self.panels:
+                start = panel.center
+                end = start + normal_length * panel.normal
+                start_id = normal_points.InsertNextPoint(
+                    float(start[0]), float(start[1]), float(start[2])
+                )
+                end_id = normal_points.InsertNextPoint(
+                    float(end[0]), float(end[1]), float(end[2])
+                )
+                line = vtk.vtkLine()
+                line.GetPointIds().SetId(0, start_id)
+                line.GetPointIds().SetId(1, end_id)
+                normal_lines.InsertNextCell(line)
+
+            normals = vtk.vtkPolyData()
+            normals.SetPoints(normal_points)
+            normals.SetLines(normal_lines)
+            render_items.append(
+                RenderItem(normals, normal_style, "ConductorSegment panel normals")
+            )
+
+        if current_density_style is not None:
+            if not hasattr(self, "J"):
+                raise ValueError(
+                    "set the segment current before visualizing its current density"
+                )
+
+            current_density_points = vtk.vtkPoints()
+            current_density_lines = vtk.vtkCellArray()
+            start = self.center
+            magnitude = np.linalg.norm(self.J)
+            vector_length = 0.15 * max(self.length, np.sqrt(self.cross_section))
+            end = start.copy()
+            if magnitude > 0:
+                end += vector_length * self.J / magnitude
+
+            start_id = current_density_points.InsertNextPoint(
+                float(start[0]), float(start[1]), float(start[2])
+            )
+            end_id = current_density_points.InsertNextPoint(
+                float(end[0]), float(end[1]), float(end[2])
+            )
+            current_density_line = vtk.vtkLine()
+            current_density_line.GetPointIds().SetId(0, start_id)
+            current_density_line.GetPointIds().SetId(1, end_id)
+            current_density_lines.InsertNextCell(current_density_line)
+
+            current_density = vtk.vtkPolyData()
+            current_density.SetPoints(current_density_points)
+            current_density.SetLines(current_density_lines)
+            render_items.append(
+                RenderItem(
+                    current_density,
+                    current_density_style,
+                    "ConductorSegment current density",
+                )
+            )
+
+        return render_items
