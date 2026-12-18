@@ -21,6 +21,18 @@ Panel method for the computation of magnetic fields of arbitrary magnet geometri
 - NumPy, SciPy, and VTK
 - For the demo notebook: Jupyter and Matplotlib
 
+### virtual environment setup
+
+- python3.12 -m venv venv-occ
+- source venv-occ/bin/activate
+- python -m pip install --upgrade pip
+- python -m pip install cadquery-ocp jupyterlab ipykernel \
+  (this also installs numpy matplotlib vtk)
+- python -m pip install scipy
+- python -m ipykernel install --user \
+  --name occ-pip \
+  --display-name "Python 3.12 (OpenCascade)"
+
 ## Run
 
 ### Geometry preparation
